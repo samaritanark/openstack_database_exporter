@@ -7,6 +7,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/vexxhost/openstack_database_exporter/internal/collector/cinder"
+	"github.com/vexxhost/openstack_database_exporter/internal/collector/designate"
 	"github.com/vexxhost/openstack_database_exporter/internal/collector/glance"
 	"github.com/vexxhost/openstack_database_exporter/internal/collector/heat"
 	"github.com/vexxhost/openstack_database_exporter/internal/collector/ironic"
@@ -28,6 +29,7 @@ const (
 
 type Config struct {
 	CinderDatabaseURL    string
+	DesignateDatabaseURL string
 	GlanceDatabaseURL    string
 	HeatDatabaseURL      string
 	IronicDatabaseURL    string
@@ -36,10 +38,15 @@ type Config struct {
 	ManilaDatabaseURL    string
 	NeutronDatabaseURL   string
 	OctaviaDatabaseURL   string
-	PlacementDatabaseURL string
-	NovaDatabaseURL      string
-	NovaAPIDatabaseURL   string
-	ProjectCacheTTL      time.Duration
+	OctaviaQuotaDefaults octavia.QuotaDefaults
+	// Zero uses the default five-second shared quota query deadline.
+	OctaviaQuotaQueryTimeout time.Duration
+	PlacementDatabaseURL     string
+	NovaDatabaseURL          string
+	NovaAPIDatabaseURL       string
+	ProjectCacheTTL          time.Duration
+
+	DesignateDisableRecordsetsStatus bool
 }
 
 func NewRegistry(cfg Config, logger *slog.Logger) *prometheus.Registry {
@@ -60,6 +67,7 @@ func NewRegistry(cfg Config, logger *slog.Logger) *prometheus.Registry {
 	projectResolver := project.NewResolver(logger, keystoneQueries, cfg.ProjectCacheTTL)
 
 	cinder.RegisterCollectors(reg, cfg.CinderDatabaseURL, projectResolver, logger)
+	designate.RegisterCollectors(reg, cfg.DesignateDatabaseURL, cfg.DesignateDisableRecordsetsStatus, logger)
 	glance.RegisterCollectors(reg, cfg.GlanceDatabaseURL, logger)
 	heat.RegisterCollectors(reg, cfg.HeatDatabaseURL, logger)
 	ironic.RegisterCollectors(reg, cfg.IronicDatabaseURL, logger)
@@ -68,7 +76,7 @@ func NewRegistry(cfg Config, logger *slog.Logger) *prometheus.Registry {
 	manila.RegisterCollectors(reg, cfg.ManilaDatabaseURL, logger)
 	neutron.RegisterCollectors(reg, cfg.NeutronDatabaseURL, projectResolver, logger)
 	nova.RegisterCollectors(reg, cfg.NovaDatabaseURL, cfg.NovaAPIDatabaseURL, cfg.PlacementDatabaseURL, projectResolver, logger)
-	octavia.RegisterCollectors(reg, cfg.OctaviaDatabaseURL, logger)
+	octavia.RegisterCollectors(reg, cfg.OctaviaDatabaseURL, projectResolver, cfg.OctaviaQuotaDefaults, logger, cfg.OctaviaQuotaQueryTimeout)
 	placement.RegisterCollectors(reg, cfg.PlacementDatabaseURL, logger)
 
 	return reg
