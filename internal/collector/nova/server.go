@@ -116,6 +116,12 @@ func NewServerCollector(logger *slog.Logger, novaDB *nova.Queries, novaAPIDB *no
 				[]string{"id", "name", "tenant_id"},
 				nil,
 			),
+			"server_local_bytes": prometheus.NewDesc(
+				prometheus.BuildFQName(Namespace, Subsystem, "server_local_bytes"),
+				"Server root disk capacity in bytes (source root_gb in GiB multiplied by 2^30).",
+				[]string{"id", "name", "tenant_id"},
+				nil,
+			),
 			"server_status": prometheus.NewDesc(
 				prometheus.BuildFQName(Namespace, Subsystem, "server_status"),
 				"server_status",
@@ -183,11 +189,19 @@ func (c *ServerCollector) collectServerMetrics(ch chan<- prometheus.Metric) erro
 			azSet[instance.AvailabilityZone.String] = true
 		}
 
-		// Server local GB - using root_gb from instance
+		rootGB := float64(instance.RootGb.Int32)
 		ch <- prometheus.MustNewConstMetric(
 			c.serverMetrics["server_local_gb"],
 			prometheus.GaugeValue,
-			float64(instance.RootGb.Int32),
+			rootGB,
+			instance.Uuid,
+			instance.DisplayName.String,
+			instance.ProjectID.String,
+		)
+		ch <- prometheus.MustNewConstMetric(
+			c.serverMetrics["server_local_bytes"],
+			prometheus.GaugeValue,
+			rootGB*(1<<30),
 			instance.Uuid,
 			instance.DisplayName.String,
 			instance.ProjectID.String,

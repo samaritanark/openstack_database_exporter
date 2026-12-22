@@ -94,6 +94,13 @@ func NewQuotasCollector(logger *slog.Logger, novaDB *nova.Queries, novaAPIDB *no
 				[]string{"domain_id", "tenant", "type"},
 				nil,
 			),
+			// Keep this key outside the quota_<resource> lookup.
+			"ram_bytes": prometheus.NewDesc(
+				prometheus.BuildFQName(Namespace, Subsystem, "quota_ram_bytes"),
+				"RAM quota in bytes (source MiB multiplied by 2^20); -1 means unlimited only for limits.",
+				[]string{"domain_id", "tenant", "type"},
+				nil,
+			),
 			"quota_security_group_rules": prometheus.NewDesc(
 				prometheus.BuildFQName(Namespace, Subsystem, "quota_security_group_rules"),
 				"quota_security_group_rules",
@@ -267,6 +274,16 @@ func (c *QuotasCollector) collectQuotaMetrics(ch chan<- prometheus.Metric) error
 			metricName := "quota_" + quotaType
 			if desc, exists := c.quotaMetrics[metricName]; exists {
 				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, usage, domainID, tenantName, "in_use")
+				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, limit, domainID, tenantName, "limit")
+				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, reserved, domainID, tenantName, "reserved")
+			}
+
+			if quotaType == "ram" {
+				desc := c.quotaMetrics["ram_bytes"]
+				if limit != -1 {
+					limit *= 1 << 20
+				}
+				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, usage*(1<<20), domainID, tenantName, "in_use")
 				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, limit, domainID, tenantName, "limit")
 				ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, reserved, domainID, tenantName, "reserved")
 			}
